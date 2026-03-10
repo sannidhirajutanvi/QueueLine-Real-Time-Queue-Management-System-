@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="description" content="Queue Line Real Time Queue Management System">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Queue Line - Smart System</title>
+
+<style>
+:root{
+    --pink:#ffd6e8;
+    --blue:#cde7ff;
+    --mint:#d4f8e8;
+    --lavender:#e4d7ff;
+    --yellow:#fff4b8;
+    --dark:#444;
+}
+
+body{
+    margin:0;
+    font-family:'Segoe UI',sans-serif;
+    background:linear-gradient(135deg,var(--pink),var(--blue));
+}
+
+/* ===== Landing Screen ===== */
+
+#landing{
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    height:100vh;
+    text-align:center;
+}
+
+.role-btn{
+    padding:20px 40px;
+    margin:15px;
+    font-size:18px;
+    border:none;
+    border-radius:20px;
+    background:white;
+    cursor:pointer;
+    transition:0.3s;
+    box-shadow:0 6px 15px rgba(0,0,0,0.1);
+}
+
+.role-btn:hover{
+    transform:scale(1.1);
+}
+
+/* ===== Panels ===== */
+
+.panel{
+    display:none;
+    padding:30px;
+}
+
+.card{
+    background:white;
+    max-width:700px;
+    margin:20px auto;
+    padding:25px;
+    border-radius:20px;
+    box-shadow:0 8px 20px rgba(0,0,0,0.1);
+}
+
+button{
+    padding:10px 15px;
+    border:none;
+    border-radius:10px;
+    background:var(--yellow);
+    cursor:pointer;
+    transition:0.3s;
+    margin:5px;
+}
+
+button:hover{
+    transform:scale(1.05);
+}
+
+input,select{
+    padding:10px;
+    border-radius:10px;
+    border:none;
+    margin:5px;
+}
+
+ul{
+    list-style:none;
+    padding:0;
+}
+
+li{
+    background:var(--mint);
+    margin:6px 0;
+    padding:10px;
+    border-radius:10px;
+}
+
+.high{
+    background:#ffb3c6;
+}
+
+.mode{
+    font-weight:bold;
+    margin-bottom:10px;
+}
+
+.back-btn{
+    background:var(--lavender);
+}
+</style>
+</head>
+
+<body>
+
+<!-- ===== LANDING PAGE ===== -->
+
+<div id="landing">
+<h1>🌸 Queue Line System 🌸</h1>
+<p>Select Your Role</p>
+<button class="role-btn" onclick="showSupervisor()">👩‍💼 Supervisor</button>
+<button class="role-btn" onclick="showPublic()">🙋 Public</button>
+</div>
+
+<!-- ===== SUPERVISOR PANEL ===== -->
+
+<div id="supervisorPanel" class="panel">
+<div class="card">
+<button class="back-btn" onclick="goBack()">⬅ Back</button>
+<h2>Supervisor Panel</h2>
+
+<div class="mode" id="modeText">Mode: Token Order</div>
+
+<button onclick="serve()">Serve Next</button>
+<button onclick="setTokenMode()">Token Mode</button>
+<button onclick="setPriorityMode()">Priority Mode</button>
+<button onclick="clearQueue()">Clear Queue</button>
+
+<h3>Live Queue</h3>
+<ul id="supervisorList"></ul>
+</div>
+</div>
+
+<!-- ===== PUBLIC PANEL ===== -->
+
+<div id="publicPanel" class="panel">
+<div class="card">
+<button class="back-btn" onclick="goBack()">⬅ Back</button>
+<h2>Public Panel</h2>
+
+<form id="queueForm">
+<input type="text" id="name" placeholder="Enter Name" required>
+<select id="priority">
+<option value="1">Normal</option>
+<option value="5">High</option>
+</select>
+<button type="submit">Get Token</button>
+</form>
+
+<h3>Live Queue Status</h3>
+<ul id="publicList"></ul>
+</div>
+</div>
+
+<script>
+
+/* ================= ROLE NAVIGATION ================= */
+
+function showSupervisor(){
+    document.getElementById("landing").style.display="none";
+    document.getElementById("supervisorPanel").style.display="block";
+    render();
+}
+
+function showPublic(){
+    document.getElementById("landing").style.display="none";
+    document.getElementById("publicPanel").style.display="block";
+    render();
+}
+
+function goBack(){
+    document.getElementById("landing").style.display="flex";
+    document.getElementById("supervisorPanel").style.display="none";
+    document.getElementById("publicPanel").style.display="none";
+}
+
+/* ================= PRIORITY QUEUE ================= */
+
+class PriorityQueue{
+    constructor(){
+        this.heap=[];
+    }
+
+    insert(value){
+        this.heap.push(value);
+        this.heap.sort((a,b)=>{
+            if(a.priority===b.priority)
+                return a.token-b.token;
+            return b.priority-a.priority;
+        });
+    }
+
+    extractMax(){
+        return this.heap.shift();
+    }
+}
+
+/* ================= DATA ================= */
+
+let customers = JSON.parse(localStorage.getItem("customers")) || [];
+let tokenCounter = customers.length>0 ? customers[customers.length-1].token : 0;
+let mode = localStorage.getItem("mode") || "token";
+
+const queue = new PriorityQueue();
+customers.forEach(c=>queue.insert(c));
+
+const supervisorList=document.getElementById("supervisorList");
+const publicList=document.getElementById("publicList");
+const modeText=document.getElementById("modeText");
+const form=document.getElementById("queueForm");
+
+/* ================= ADD CUSTOMER ================= */
+
+form.addEventListener("submit",(e)=>{
+    e.preventDefault();
+
+    let name=document.getElementById("name").value.trim();
+    let priority=parseInt(document.getElementById("priority").value);
+
+    tokenCounter++;
+
+    let customer={
+        name,
+        priority,
+        token:tokenCounter
+    };
+
+    customers.push(customer);
+    queue.insert(customer);
+
+    saveData();
+    form.reset();
+});
+
+/* ================= SERVE ================= */
+
+function serve(){
+
+    if(customers.length===0){
+        alert("Queue Empty");
+        return;
+    }
+
+    let served;
+
+    if(mode==="priority"){
+        served = queue.extractMax();
+    } else {
+        customers.sort((a,b)=>a.token-b.token);
+        served = customers.shift();
+    }
+
+    customers = customers.filter(c=>c.token!==served.token);
+    queue.heap = queue.heap.filter(c=>c.token!==served.token);
+
+    saveData();
+}
+
+/* ================= MODE ================= */
+
+function setTokenMode(){
+    mode="token";
+    localStorage.setItem("mode",mode);
+    render();
+}
+
+function setPriorityMode(){
+    mode="priority";
+    localStorage.setItem("mode",mode);
+    render();
+}
+
+/* ================= STORAGE ================= */
+
+function saveData(){
+    localStorage.setItem("customers",JSON.stringify(customers));
+    render();
+}
+
+window.addEventListener("storage",()=>{
+    customers = JSON.parse(localStorage.getItem("customers")) || [];
+    mode = localStorage.getItem("mode") || "token";
+    queue.heap=[];
+    customers.forEach(c=>queue.insert(c));
+    render();
+});
+
+/* ================= RENDER ================= */
+
+function render(){
+
+    supervisorList.innerHTML="";
+    publicList.innerHTML="";
+
+    if(modeText){
+        modeText.textContent = mode==="priority"
+            ? "Mode: Priority Order"
+            : "Mode: Token Order";
+    }
+
+    let displayList=[...customers];
+
+    if(mode==="priority"){
+        displayList.sort((a,b)=>{
+            if(a.priority===b.priority)
+                return a.token-b.token;
+            return b.priority-a.priority;
+        });
+    }else{
+        displayList.sort((a,b)=>a.token-b.token);
+    }
+
+    displayList.forEach(c=>{
+        let li1=document.createElement("li");
+        let li2=document.createElement("li");
+
+        li1.textContent=`Token ${c.token} - ${c.name} (${c.priority===5?"High":"Normal"})`;
+        li2.textContent=li1.textContent;
+
+        if(c.priority===5){
+            li1.classList.add("high");
+            li2.classList.add("high");
+        }
+
+        if(supervisorList) supervisorList.appendChild(li1);
+        if(publicList) publicList.appendChild(li2);
+    });
+}
+
+render();
+
+</script>
+</body>
+</html>
